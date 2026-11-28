@@ -1,0 +1,82 @@
+{
+  "entities": {
+    "TeacherProfile": {
+      "title": "TeacherProfile",
+      "description": "Profil GTK guru pemilik workspace EduCloud Guru.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "nipNuptk": { "type": "string", "maxLength": 64 },
+        "schoolName": { "type": "string", "maxLength": 200 },
+        "faseKelas": { "type": "string", "maxLength": 100 },
+        "subject": { "type": "string", "maxLength": 100 },
+        "spreadsheetId": { "type": "string", "maxLength": 200 },
+        "spreadsheetUrl": { "type": "string", "maxLength": 500 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["uid", "fullName"]
+    },
+    "WorkspaceRecord": {
+      "title": "WorkspaceRecord",
+      "description": "Rekaman data entitas pembelajaran milik guru (kelas, siswa, jurnal, presensi, dokumen, soal, nilai, bahan ajar).",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entityType": {
+          "type": "string",
+          "enum": [
+            "class",
+            "student",
+            "journal",
+            "attendance",
+            "gtkAttendance",
+            "document",
+            "quiz",
+            "grade",
+            "gradebookConfig",
+            "schedule",
+            "anecdotalNote",
+            "scoreHistory",
+            "interactiveQuiz",
+            "learningMaterial"
+          ]
+        },
+        "recordId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 300 },
+        "payload": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["ownerUid", "entityType", "recordId", "payload"]
+    },
+    "PublicSharedItem": {
+      "title": "PublicSharedItem",
+      "description": "Kuis gamifikasi atau bahan ajar publik yang dapat dibuka siswa melalui tautan shareCode.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shareCode": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["quiz", "material"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "payload": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["ownerUid", "shareCode", "kind", "title", "payload"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}/profile/{docId}": {
+      "schema": { "$ref": "#/entities/TeacherProfile" },
+      "description": "Profil privat GTK dan pengaturan spreadsheet milik guru."
+    },
+    "/users/{uid}/records/{recordId}": {
+      "schema": { "$ref": "#/entities/WorkspaceRecord" },
+      "description": "Seluruh data pengisian workspace guru yang terhubung dan tersinkronisasi per guru."
+    },
+    "/publicShared/{shareCode}": {
+      "schema": { "$ref": "#/entities/PublicSharedItem" },
+      "description": "Item pembelajaran publik (kuis interaktif & bahan ajar) yang dapat diakses siswa."
+    }
+  }
+}

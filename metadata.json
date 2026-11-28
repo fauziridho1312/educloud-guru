@@ -1,0 +1,6 @@
+{
+  "name": "EduCloud Guru",
+  "description": "Platform manajemen administrasi ajar, jurnal mengajar digital, presensi terintegrasi, dan penilaian Kurikulum Merdeka berbasis cloud dengan AI Generator.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

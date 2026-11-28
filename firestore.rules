@@ -1,0 +1,162 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'fullName'])
+        && data.keys().hasOnly([
+          'uid', 'email', 'fullName', 'nipNuptk', 'schoolName',
+          'faseKelas', 'subject', 'spreadsheetId', 'spreadsheetUrl', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == uid && data.uid.size() <= 128
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 200
+        && (!('email' in data) || (data.email is string && data.email.size() <= 200))
+        && (!('nipNuptk' in data) || (data.nipNuptk is string && data.nipNuptk.size() <= 64))
+        && (!('schoolName' in data) || (data.schoolName is string && data.schoolName.size() <= 200))
+        && (!('faseKelas' in data) || (data.faseKelas is string && data.faseKelas.size() <= 100))
+        && (!('subject' in data) || (data.subject is string && data.subject.size() <= 100))
+        && (!('spreadsheetId' in data) || (data.spreadsheetId is string && data.spreadsheetId.size() <= 200))
+        && (!('spreadsheetUrl' in data) || (data.spreadsheetUrl is string && data.spreadsheetUrl.size() <= 500))
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    function isValidEntityType(val) {
+      return val is string && val in [
+        'class',
+        'student',
+        'journal',
+        'attendance',
+        'gtkAttendance',
+        'document',
+        'quiz',
+        'grade',
+        'gradebookConfig',
+        'schedule',
+        'anecdotalNote',
+        'scoreHistory',
+        'interactiveQuiz',
+        'learningMaterial'
+      ];
+    }
+
+    function isValidWorkspaceRecord(data, uid, recordId) {
+      return data.keys().hasAll(['ownerUid', 'entityType', 'recordId', 'payload'])
+        && data.keys().hasOnly(['ownerUid', 'entityType', 'recordId', 'title', 'payload', 'updatedAt'])
+        && data.ownerUid is string && data.ownerUid == uid && data.ownerUid.size() <= 128
+        && isValidEntityType(data.entityType)
+        && data.recordId is string && data.recordId == recordId && isValidId(data.recordId)
+        && (!('title' in data) || (data.title is string && data.title.size() <= 300))
+        && data.payload is map
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    function isValidPublicSharedItem(data, shareCode) {
+      return data.keys().hasAll(['ownerUid', 'shareCode', 'kind', 'title', 'payload'])
+        && data.keys().hasOnly(['ownerUid', 'shareCode', 'kind', 'title', 'payload', 'updatedAt'])
+        && data.ownerUid is string && data.ownerUid == request.auth.uid && data.ownerUid.size() <= 128
+        && data.shareCode is string && data.shareCode == shareCode && isValidId(data.shareCode)
+        && data.kind is string && data.kind in ['quiz', 'material']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 300
+        && data.payload is map
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    // Healthcheck / connection probe doc (read-only)
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // Teacher Profile (PII-isolated, owner-only)
+    match /users/{uid}/profile/{docId} {
+      allow get: if isValidId(uid) && isValidId(docId) && isOwner(uid);
+      allow list: if isOwner(uid) && resource.data.uid == request.auth.uid;
+      allow create: if isEmailVerified()
+        && isValidId(uid)
+        && isValidId(docId)
+        && isOwner(uid)
+        && isValidProfile(incoming(), uid);
+      allow update: if isEmailVerified()
+        && isValidId(uid)
+        && isValidId(docId)
+        && isOwner(uid)
+        && isValidProfile(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'email', 'fullName', 'nipNuptk', 'schoolName',
+          'faseKelas', 'subject', 'spreadsheetId', 'spreadsheetUrl', 'updatedAt'
+        ]);
+      allow delete: if isEmailVerified() && isValidId(uid) && isValidId(docId) && isOwner(uid);
+    }
+
+    // Teacher Workspace Records (owner-only)
+    match /users/{uid}/records/{recordId} {
+      allow get: if isValidId(uid) && isValidId(recordId) && isOwner(uid);
+      allow list: if isOwner(uid) && resource.data.ownerUid == request.auth.uid;
+      allow create: if isEmailVerified()
+        && isValidId(uid)
+        && isValidId(recordId)
+        && isOwner(uid)
+        && isValidWorkspaceRecord(incoming(), uid, recordId);
+      allow update: if isEmailVerified()
+        && isValidId(uid)
+        && isValidId(recordId)
+        && isOwner(uid)
+        && isValidWorkspaceRecord(incoming(), uid, recordId)
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().recordId == existing().recordId
+        && incoming().entityType == existing().entityType
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'payload', 'updatedAt']);
+      allow delete: if isEmailVerified() && isValidId(uid) && isValidId(recordId) && isOwner(uid);
+    }
+
+    // Public Shared Items (quizzes & learning materials readable by students, writable only by owner)
+    match /publicShared/{shareCode} {
+      allow get: if isValidId(shareCode);
+      allow list: if false;
+      allow create: if isEmailVerified()
+        && isValidId(shareCode)
+        && isValidPublicSharedItem(incoming(), shareCode);
+      allow update: if isEmailVerified()
+        && isValidId(shareCode)
+        && existing().ownerUid == request.auth.uid
+        && isValidPublicSharedItem(incoming(), shareCode)
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().shareCode == existing().shareCode
+        && incoming().kind == existing().kind
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'payload', 'updatedAt']);
+      allow delete: if isEmailVerified()
+        && isValidId(shareCode)
+        && existing().ownerUid == request.auth.uid;
+    }
+  }
+}
